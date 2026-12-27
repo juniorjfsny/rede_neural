@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Classificador Holográfico de Dígitos</title>
+<style>
+:root{color-scheme:dark;--bg:#07111d;--panel:#102237;--edge:#29445e;--cyan:#62e8ed;--violet:#b69aff;--muted:#a9bdd0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#1a3b57,#07111d 65%);color:#edf6ff;font:15px system-ui,Segoe UI,sans-serif}
+main{max-width:1150px;margin:auto;padding:25px 17px 45px}h1{font-size:clamp(25px,4vw,38px);margin:0 0 7px}h2{font-size:17px;margin:0 0 12px}.lead{color:var(--muted);max-width:850px;line-height:1.55;margin:0 0 20px}
+.layout{display:grid;grid-template-columns:minmax(290px,.9fr) minmax(350px,1.3fr);gap:15px}.panel{background:linear-gradient(145deg,#142a40,#0c1a2a);border:1px solid var(--edge);border-radius:15px;padding:15px;box-shadow:0 12px 32px #0003}
+.canvasWrap{display:flex;justify-content:center;background:#050d17;border:1px solid #29445e;border-radius:12px;padding:12px}
+#draw{width:min(100%,336px);aspect-ratio:1;touch-action:none;cursor:crosshair;background:#02070d;border-radius:5px;image-rendering:pixelated}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:11px}button,.filebtn{background:#193650;border:1px solid #46647f;color:#f4f9ff;border-radius:9px;padding:9px 12px;font:inherit;cursor:pointer}button:hover,.filebtn:hover{border-color:var(--cyan)}button.primary{background:#12616b;border-color:#3ec8d0}.hint,.muted{color:var(--muted);font-size:12px;line-height:1.45}
+.controls{display:grid;gap:12px;margin-top:14px}.control label{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:5px}.control input{width:100%;accent-color:var(--cyan)}
+#preview{width:168px;height:168px;image-rendering:pixelated;background:#02070d;border:1px solid #38546c;border-radius:8px}
+.process{display:grid;grid-template-columns:170px 1fr;gap:15px;align-items:center;margin-top:13px}
+.diagram{width:100%;height:180px;background:#050d17;border:1px solid #29445e;border-radius:10px}
+.results{display:grid;gap:8px;margin-top:12px}.result{display:grid;grid-template-columns:28px 1fr 55px;gap:9px;align-items:center;font-size:13px}.track{height:13px;border-radius:20px;background:#20394f;overflow:hidden}.track i{display:block;height:100%;background:linear-gradient(90deg,#588fff,#5cf0dc);border-radius:20px}
+.result.best{color:#83f3e5;font-weight:700}.result.best .track i{background:linear-gradient(90deg,#a58aff,#60f1dc)}
+.verdict{background:#091927;border:1px solid #2b5268;border-radius:11px;padding:12px;margin-top:12px}.verdict strong{font-size:27px;color:var(--cyan)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.wide{margin-top:15px}.formula{font:13px ui-monospace,monospace;color:#bceff0;background:#091725;padding:10px;border-radius:8px;overflow-wrap:anywhere}
+@media(max-width:780px){.layout{grid-template-columns:1fr}.process{grid-template-columns:120px 1fr}#preview{width:120px;height:120px}}
+</style></head>
+<body><main>
+<h1>Classificador Holográfico de Dígitos</h1>
+<p class="lead">Desenhe ou envie uma imagem de um algarismo de 0 a 9. O sistema converte o padrão em um campo óptico, compara coerentemente esse campo com dez referências holográficas e identifica qual detector recebe maior intensidade.</p>
+<div class="layout">
+<section class="panel">
+<h2>1 · Imagem de entrada</h2>
+<div class="canvasWrap"><canvas id="draw" width="280" height="280" aria-label="Área para desenhar um dígito"></canvas></div>
+<div class="actions">
+<button id="clear">Limpar</button><button id="classify" class="primary">Classificar dígito</button>
+<label class="filebtn" for="upload">Enviar imagem</label><input id="upload" type="file" accept="image/*" hidden>
+</div>
+<p class="hint">Desenhe um único número grande, centralizado e em traço claro sobre fundo escuro. Também é possível enviar PNG, JPG ou foto.</p>
+<div class="controls">
+<div class="control"><label for="coherence">Coerência óptica <b id="cohVal">100%</b></label><input id="coherence" type="range" min="0" max="100" value="100"></div>
+<div class="control"><label for="noise">Ruído / imperfeição do holograma <b id="noiseVal">0%</b></label><input id="noise" type="range" min="0" max="50" value="0"></div>
+<div class="control"><label for="phase">Deslocamento de fase <b id="phaseVal">0°</b></label><input id="phase" type="range" min="-180" max="180" value="0"></div>
+</div>
+</section>
+<section class="panel">
+<h2>2 · Campo óptico e camada holográfica</h2>
+<div class="process">
+<canvas id="preview" width="28" height="28"></canvas>
+<div><b>Campo de entrada 28 × 28</b><p class="muted">A imagem é reduzida a uma matriz de amplitudes. Cada pixel iluminado contribui para o campo complexo de entrada.</p><p class="muted">Referências: dez padrões de fase/amplitude, um para cada classe (0–9).</p></div>
+</div>
+<canvas id="waves" class="diagram" width="760" height="180"></canvas>
+<div class="verdict"><span class="muted">Dígito reconhecido</span><br><strong id="prediction">—</strong> <span id="confidence" class="muted">Aguardando imagem</span></div>
+<h2 style="margin-top:17px">Intensidade nos detectores</h2>
+<div id="results" class="results"></div>
+</section>
+</div>
+<section class="panel wide">
+<h2>Como a classificação holográfica funciona</h2>
+<div class="grid2">
+<div><p>**Codificação óptica:** a imagem vira um conjunto de amplitudes. O padrão de cada dígito funciona como uma referência holográfica.</p><p>**Interferência:** o campo de entrada é correlacionado com cada referência. A soma coerente de contribuições produz um campo complexo por classe.</p></div>
+<div><p>**Detecção:** cada detector mede a intensidade, proporcional ao quadrado do módulo do campo. O detector com maior resposta indica a classe estimada.</p><p>**Experimento:** reduza a coerência ou aumente o ruído para observar a separação entre as respostas.</p></div>
+</div>
+<div class="formula">E<sub>k</sub> = Σₚ xₚ · t<sub>k,p</sub> · e<sup>iφₚ</sup> &nbsp; → &nbsp; I<sub>k</sub> = |E<sub>k</sub>|²</div>
+<p class="muted">Nota científica: este é um modelo didático de correlação óptica coerente inspirado em sistemas holográficos, não uma simulação física completa de propagação de Maxwell nem um modelo treinado em uma base real como MNIST. As referências são padrões tipográficos gerados localmente no navegador; fontes e estilos diferentes podem afetar a precisão. O cálculo é executado localmente, sem enviar a imagem para um servidor.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), draw=$('draw'),ctx=draw.getContext('2d',{willReadFrequently:true}), preview=$('preview'),pctx=preview.getContext('2d'), wave=$('waves'),wctx=wave.getContext('2d');
+let drawing=false, last=null, matrix=null, scores=[];
+function blank(){ctx.fillStyle='#000';ctx.fillRect(0,0,280,280);ctx.lineCap='round';ctx.lineJoin='round';}
+blank();
+function pos(e){let r=draw.getBoundingClientRect();return {x:(e.clientX-r.left)*280/r.width,y:(e.clientY-r.top)*280/r.height}}
+draw.addEventListener('pointerdown',e=>{drawing=true;last=pos(e);draw.setPointerCapture(e.pointerId);ctx.beginPath();ctx.arc(last.x,last.y,9,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill()});
+draw.addEventListener('pointermove',e=>{if(!drawing)return;let q=pos(e);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(q.x,q.y);ctx.strokeStyle='#fff';ctx.lineWidth=19;ctx.stroke();last=q});
+['pointerup','pointercancel','lostpointercapture'].forEach(ev=>draw.addEventListener(ev,()=>drawing=false));
+$('clear').onclick=()=>{blank();matrix=null;pctx.clearRect(0,0,28,28);$('prediction').textContent='—';$('confidence').textContent='Aguardando imagem';$('results').innerHTML='';drawWaves()};
+$('upload').addEventListener('change',e=>{let f=e.target.files[0];if(!f)return;let img=new Image();img.onload=()=>{blank();let scale=Math.min(230/img.width,230/img.height),ww=img.width*scale,hh=img.height*scale;ctx.drawImage(img,(280-ww)/2,(280-hh)/2,ww,hh);classify()};img.src=URL.createObjectURL(f)});
+function getMatrix(){let src=document.createElement('canvas');src.width=28;src.height=28;let s=src.getContext('2d');s.fillStyle='#000';s.fillRect(0,0,28,28);s.drawImage(draw,0,0,28,28);let d=s.getImageData(0,0,28,28).data;let a=[];for(let i=0;i<784;i++)a.push(Math.max(d[i*4],d[i*4+1],d[i*4+2])/255);return a}
+function makeTemplates(){let arr=[];for(let n=0;n<10;n++){let c=document.createElement('canvas');c.width=28;c.height=28;let g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,28,28);g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.font='bold 25px Arial';g.fillText(String(n),14,14.5);let d=g.getImageData(0,0,28,28).data;let a=[];for(let i=0;i<784;i++)a.push(Math.max(d[i*4],d[i*4+1],d[i*4+2])/255);arr.push(a)}return arr}
+const templates=makeTemplates();
+function normalize(a){let max=Math.max(...a);return a.map(v=>v/(max||1))}
+function classify(){
+ let a=normalize(getMatrix());matrix=a;let im=pctx.createImageData(28,28);
+ for(let i=0;i<784;i++){let v=Math.round(a[i]*255),j=i*4;im.data[j]=v;im.data[j+1]=v;im.data[j+2]=v;im.data[j+3]=255}pctx.putImageData(im,0,0);
+ const coh=+$('coherence').value/100,noise=+$('noise').value/100,phase=+$('phase').value*Math.PI/180;
+ let inputEnergy=Math.sqrt(a.reduce((s,v)=>s+v*v,0))||1;
+ scores=templates.map((t,k)=>{
+   let dot=0,energy=0;
+   for(let i=0;i<784;i++){let aberration=noise*Math.sin(i*12.989+k*78.233)*Math.cos(i*.173+k);let ph=phase+aberration;let amp=a[i]*t[i];dot+=amp*Math.cos(ph);energy+=amp*amp}
+   let overlap=Math.max(0,dot/(inputEnergy*(Math.sqrt(t.reduce((s,v)=>s+v*v,0))||1)));
+   let coherent=overlap*overlap, incoherent=energy/(inputEnergy*inputEnergy+1e-9)*.22;
+   return coh*coherent+(1-coh)*incoherent;
+ });
+ let sum=scores.reduce((x,y)=>x+y,0)||1, probs=scores.map(x=>x/sum),rank=probs.map((v,i)=>({v,i})).sort((x,y)=>y.v-x.v),best=rank[0];
+ $('prediction').textContent=String(best.i);$('confidence').textContent='Resposta relativa: '+(best.v*100).toFixed(1)+'%';
+ $('results').innerHTML=probs.map((v,i)=>({v,i})).sort((x,y)=>y.v-x.v).map(o=>`<div class="result ${o.i===best.i?'best':''}"><b>${o.i}</b><div class="track"><i style="width:${o.v*100}%"></i></div><span>${(o.v*100).toFixed(1)}%</span></div>`).join('');
+ drawWaves(best.i);
+}
+function drawWaves(winner=0){let W=wave.width,H=wave.height;wctx.clearRect(0,0,W,H);wctx.fillStyle='#050d17';wctx.fillRect(0,0,W,H);
+ wctx.font='13px system-ui';wctx.fillStyle='#a9bdd0';wctx.textAlign='center';wctx.fillText('CAMPO DE ENTRADA',90,20);wctx.fillText('HOLOGRAMAS DE REFERÊNCIA',380,20);wctx.fillText('DETECTORES',675,20);
+ // optical wavefronts
+ for(let r=0;r<5;r++){wctx.beginPath();wctx.ellipse(95,91,25+r*18,19+r*12,0,0,Math.PI*2);wctx.strokeStyle=`rgba(85,226,239,${.32-r*.05})`;wctx.stroke()}
+ for(let k=0;k<10;k++){let yy=35+k*12.2;wctx.beginPath();wctx.moveTo(160,91);wctx.lineTo(565,yy);wctx.strokeStyle=`hsla(${185+k*13},90%,70%,${k===winner?.75:.20})`;wctx.lineWidth=k===winner?2.5:1;wctx.stroke();wctx.beginPath();wctx.arc(565,yy,4,0,Math.PI*2);wctx.fillStyle=k===winner?'#71f2df':'#927bd0';wctx.fill();wctx.fillStyle='#dbeafa';wctx.textAlign='left';wctx.fillText(String(k),578,yy+4)}
+ wctx.beginPath();wctx.moveTo(615,91);wctx.lineTo(700,91);wctx.strokeStyle='#62e8ed';wctx.lineWidth=2;wctx.stroke();wctx.beginPath();wctx.arc(710,91,12,0,Math.PI*2);wctx.fillStyle='#b69aff';wctx.fill();
+}
+['coherence','noise','phase'].forEach(id=>$(id).addEventListener('input',()=>{$('cohVal').textContent=$('coherence').value+'%';$('noiseVal').textContent=$('noise').value+'%';$('phaseVal').textContent=$('phase').value+'°';if(matrix)classify()}));
+$('classify').onclick=classify;drawWaves();
+</script></body></html>
