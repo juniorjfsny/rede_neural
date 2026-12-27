@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Simulação interativa do funcionamento de um único neurônio artificial.">
+  <title>Simulador de Neurônio Artificial</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1020;
+      --panel: #141c31;
+      --panel2: #1b2741;
+      --text: #eef3ff;
+      --muted: #a7b4ce;
+      --accent: #63d6c5;
+      --blue: #7aa7ff;
+      --orange: #ffb86b;
+      --line: #344360;
+      --danger: #ff7e89;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--text);
+      background: radial-gradient(ellipse at top, #182747 0%, var(--bg) 58%);
+      font: 15px/1.55 system-ui, -apple-system, Segoe UI, sans-serif;
+    }
+    header { max-width: 1180px; margin: auto; padding: 34px 22px 16px; }
+    h1 { margin: 0 0 8px; font-size: clamp(1.8rem, 4vw, 2.7rem); letter-spacing: -.04em; }
+    h1 span { color: var(--accent); }
+    header p { margin: 0; max-width: 760px; color: var(--muted); }
+    main { max-width: 1180px; margin: auto; padding: 12px 22px 42px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(290px, .85fr); gap: 18px; }
+    .panel {
+      background: linear-gradient(145deg, rgba(27,39,65,.96), rgba(17,25,44,.96));
+      border: 1px solid var(--line); border-radius: 18px; padding: 20px;
+      box-shadow: 0 16px 45px rgba(0,0,0,.2);
+    }
+    .panel h2 { margin: 0 0 14px; font-size: 1.08rem; }
+    .diagram-wrap { min-height: 340px; display: grid; place-items: center; overflow: hidden; }
+    svg { width: 100%; max-width: 760px; height: auto; }
+    .wire { stroke: #66809f; stroke-width: 3; fill: none; }
+    .wire.active { stroke: var(--accent); filter: drop-shadow(0 0 5px #63d6c588); }
+    .node { fill: #263b5d; stroke: #8ba8d8; stroke-width: 2; }
+    .neuron { fill: #174e55; stroke: var(--accent); stroke-width: 3; }
+    .svg-label { fill: var(--text); font-size: 14px; }
+    .svg-small { fill: #b8c6df; font-size: 12px; }
+    .controls { display: grid; gap: 15px; }
+    .control { padding-bottom: 13px; border-bottom: 1px solid rgba(120,145,180,.18); }
+    .control:last-child { border: 0; padding: 0; }
+    .control-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
+    label { font-weight: 650; }
+    output, .value { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 700; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .hint { color: var(--muted); font-size: .82rem; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 15px; }
+    .metric { background: rgba(8,14,27,.45); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
+    .metric small { display: block; color: var(--muted); font-size: .75rem; }
+    .metric strong { display: block; margin-top: 4px; font-size: 1.25rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .output-panel { margin-top: 18px; }
+    .output-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .output-number { font-size: clamp(2rem, 5vw, 3rem); font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .meter { height: 13px; background: #0a1222; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; margin: 12px 0 7px; }
+    .meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #4d8cff, var(--accent)); border-radius: inherit; transition: width .2s ease; }
+    .status { color: var(--muted); font-size: .9rem; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+    button, select {
+      color: var(--text); background: #263957; border: 1px solid #496184;
+      border-radius: 10px; padding: 9px 13px; font: inherit;
+    }
+    button { cursor: pointer; font-weight: 650; }
+    button:hover { background: #345078; }
+    button.primary { background: #167d76; border-color: #36b5a7; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .explain { margin-top: 18px; }
+    .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .step { background: rgba(8,14,27,.4); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+    .step b { color: var(--accent); display: block; margin-bottom: 5px; }
+    .step p { margin: 0; color: var(--muted); font-size: .86rem; }
+    .formula { padding: 12px 14px; margin-top: 14px; background: #0b1426; border-radius: 10px; color: #d9e7ff; overflow-wrap: anywhere; }
+    .formula code { color: var(--orange); font-size: 1rem; }
+    footer { text-align: center; color: var(--muted); padding: 0 20px 28px; font-size: .82rem; }
+    @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } .steps { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 480px) { header, main { padding-left: 14px; padding-right: 14px; } .panel { padding: 15px; } .metrics { grid-template-columns: 1fr; } .steps { grid-template-columns: 1fr 1fr; } .diagram-wrap { min-height: 250px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Dentro de um <span>neurônio</span></h1>
+    <p>Explore como um neurônio artificial recebe sinais, aplica pesos, soma os valores e produz uma resposta. Altere os controles e observe o cálculo em tempo real.</p>
+  </header>
+
+  <main>
+    <div class="layout">
+      <section class="panel">
+        <h2>Fluxo de informação</h2>
+        <div class="diagram-wrap">
+          <svg viewBox="0 0 720 330" role="img" aria-labelledby="svgTitle svgDesc">
+            <title id="svgTitle">Diagrama de um neurônio artificial</title>
+            <desc id="svgDesc">Três entradas passam por pesos e chegam ao corpo do neurônio, que calcula uma soma e envia uma saída.</desc>
+            <path id="wire1" class="wire" d="M90 72 L280 145"/>
+            <path id="wire2" class="wire" d="M90 165 L280 165"/>
+            <path id="wire3" class="wire" d="M90 258 L280 185"/>
+            <path class="wire" d="M440 165 L615 165"/>
+            <circle class="node" cx="72" cy="72" r="27"/><circle class="node" cx="72" cy="165" r="27"/><circle class="node" cx="72" cy="258" r="27"/>
+            <text class="svg-label" x="72" y="77" text-anchor="middle">x₁</text>
+            <text class="svg-label" x="72" y="170" text-anchor="middle">x₂</text>
+            <text class="svg-label" x="72" y="263" text-anchor="middle">x₃</text>
+            <text class="svg-small" x="170" y="85" text-anchor="middle" id="weight1">w₁ = 0.8</text>
+            <text class="svg-small" x="180" y="153" text-anchor="middle" id="weight2">w₂ = -0.4</text>
+            <text class="svg-small" x="170" y="246" text-anchor="middle" id="weight3">w₃ = 1.2</text>
+            <circle class="neuron" cx="360" cy="165" r="81"/>
+            <text x="360" y="154" text-anchor="middle" fill="#eaffff" font-size="20" font-weight="700">Σ</text>
+            <text x="360" y="179" text-anchor="middle" fill="#c9ffff" font-size="12">neurônio</text>
+            <text class="svg-small" x="360" y="267" text-anchor="middle" id="sumLabel">soma = 0.00</text>
+            <text class="svg-label" x="622" y="145" text-anchor="middle">saída</text>
+            <circle id="outputNode" cx="640" cy="185" r="24" fill="#263b5d" stroke="#8ba8d8" stroke-width="2"/>
+            <text class="svg-label" x="640" y="190" text-anchor="middle">y</text>
+            <text class="svg-small" x="360" y="25" text-anchor="middle" id="activationLabel">Ativação: ReLU</text>
+          </svg>
+        </div>
+        <div class="metrics">
+          <div class="metric"><small>Soma ponderada (z)</small><strong id="zMetric">0.00</strong></div>
+          <div class="metric"><small>Bias (b)</small><strong id="biasMetric">0.00</strong></div>
+          <div class="metric"><small>Saída (y)</small><strong id="yMetric">0.00</strong></div>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <h2>Controles do neurônio</h2>
+        <div class="controls">
+          <div class="control">
+            <div class="control-head"><label for="x1">Entrada x₁</label><output id="x1Val">1.00</output></div>
+            <input id="x1" type="range" min="-2" max="2" step=".05" value="1">
+          </div>
+          <div class="control">
+            <div class="control-head"><label for="w1">Peso w₁</label><output id="w1Val">0.80</output></div>
+            <input id="w1" type="range" min="-2" max="2" step=".05" value=".8">
+          </div>
+          <div class="control">
+            <div class="control-head"><label for="x2">Entrada x₂</label><output id="x2Val">0.50</output></div>
+            <input id="x2" type="range" min="-2" max="2" step=".05" value=".5">
+          </div>
+          <div class="control">
+            <div class="control-head"><label for="w2">Peso w₂</label><output id="w2Val">-0.40</output></div>
+            <input id="w2" type="range" min="-2" max="2" step=".05" value="-.4">
+          </div>
+          <div class="control">
+            <div class="control-head"><label for="x3">Entrada x₃</label><output id="x3Val">-0.25</output></div>
+            <input id="x3" type="range" min="-2" max="2" step=".05" value="-.25">
+          </div>
+          <div class="control">
+            <div class="control-head"><label for="w3">Peso w₃</label><output id="w3Val">1.20</output></div>
+            <input id="w3" type="range" min="-2" max="2" step=".05" value="1.2">
+          </div>
+          <div class="control">
+            <div class="control-head"><label for="bias">Bias (b)</label><output id="biasVal">0.10</output></div>
+            <input id="bias" type="range" min="-2" max="2" step=".05" value=".1">
+          </div>
+          <div class="control">
+            <div class="control-head"><label for="activation">Função de ativação</label></div>
+            <select id="activation">
+              <option value="relu" selected>ReLU</option>
+              <option value="sigmoid">Sigmoide</option>
+              <option value="tanh">Tangente hiperbólica (tanh)</option>
+              <option value="linear">Linear</option>
+              <option value="step">Degrau (binária)</option>
+            </select>
+            <div class="hint">A função transforma a soma em uma saída.</div>
+          </div>
+        </div>
+        <div class="buttons">
+          <button class="primary" id="randomBtn">Valores aleatórios</button>
+          <button id="resetBtn">Restaurar exemplo</button>
+        </div>
+      </aside>
+    </div>
+
+    <section class="panel output-panel">
+      <div class="output-row">
+        <div><h2>Resposta produzida</h2><div class="status" id="status">O neurônio está calculando.</div></div>
+        <div class="output-number" id="bigOutput">0.00</div>
+      </div>
+      <div class="meter"><div class="meter-fill" id="meterFill"></div></div>
+      <div class="hint">Indicador visual normalizado para facilitar a comparação; não altera o valor matemático da saída.</div>
+      <div class="formula"><code id="formula">z = x₁·w₁ + x₂·w₂ + x₃·w₃ + b</code><br><span id="calculation">z = 1,00 × 0,80 + 0,50 × (-0,40) + (-0,25) × 1,20 + 0,10 = 0,60</span></div>
+    </section>
+
+    <section class="panel explain">
+      <h2>O que está acontecendo?</h2>
+      <div class="steps">
+        <div class="step"><b>1. Entradas</b><p>Os valores x₁, x₂ e x₃ representam sinais recebidos pelo neurônio.</p></div>
+        <div class="step"><b>2. Pesos</b><p>Cada peso indica a influência de uma entrada. Peso positivo reforça; negativo reduz a soma.</p></div>
+        <div class="step"><b>3. Soma + bias</b><p>O neurônio multiplica cada entrada pelo seu peso, soma os resultados e adiciona o bias.</p></div>
+        <div class="step"><b>4. Ativação</b><p>A função de ativação transforma a soma ponderada na saída final do neurônio.</p></div>
+      </div>
+      <div class="formula">
+        <strong>Modelo matemático:</strong><br>
+        <code>z = (x₁ × w₁) + (x₂ × w₂) + (x₃ × w₃) + b</code><br>
+        <code>y = f(z)</code>
+      </div>
+      <p class="hint">Esta é uma simulação didática de um neurônio artificial do tipo perceptron. Ela não representa todos os detalhes bioquímicos de um neurônio biológico e não realiza treinamento automático: os pesos são ajustados manualmente pelos controles.</p>
+    </section>
+  </main>
+  <footer>Simulador educacional • Funciona localmente no navegador • Não requer bibliotecas externas</footer>
+
+  <script>
+    const ids = ["x1", "w1", "x2", "w2", "x3", "w3", "bias"];
+    const defaults = { x1: 1, w1: .8, x2: .5, w2: -.4, x3: -.25, w3: 1.2, bias: .1 };
+    const $ = id => document.getElementById(id);
+    const fmt = n => (Math.abs(n) < .0005 ? 0 : n).toFixed(2);
+    const pt = n => fmt(n).replace(".", ",");
+
+    function activate(z, type) {
+      switch (type) {
+        case "sigmoid": return 1 / (1 + Math.exp(-z));
+        case "tanh": return Math.tanh(z);
+        case "linear": return z;
+        case "step": return z >= 0 ? 1 : 0;
+        default: return Math.max(0, z);
+      }
+    }
+
+    function update() {
+      const v = {};
+      ids.forEach(id => {
+        v[id] = Number($(id).value);
+        $(id + "Val").textContent = fmt(v[id]);
+      });
+      const z = v.x1*v.w1 + v.x2*v.w2 + v.x3*v.w3 + v.bias;
+      const type = $("activation").value;
+      const y = activate(z, type);
+      $("zMetric").textContent = fmt(z);
+      $("biasMetric").textContent = fmt(v.bias);
+      $("yMetric").textContent = fmt(y);
+      $("bigOutput").textContent = fmt(y);
+      $("sumLabel").textContent = "soma = " + fmt(z);
+      $("activationLabel").textContent = "Ativação: " + $("activation").selectedOptions[0].text;
+      $("weight1").textContent = "w₁ = " + fmt(v.w1);
+      $("weight2").textContent = "w₂ = " + fmt(v.w2);
+      $("weight3").textContent = "w₃ = " + fmt(v.w3);
+      $("calculation").textContent =
+        `z = ${pt(v.x1)} × ${pt(v.w1)} + ${pt(v.x2)} × (${pt(v.w2)}) + ${pt(v.x3)} × ${pt(v.w3)} + ${pt(v.bias)} = ${pt(z)}`;
+      $("status").textContent = type === "step"
+        ? (y === 1 ? "Soma igual ou maior que zero: neurônio ativado." : "Soma menor que zero: neurônio não ativado.")
+        : `Aplicando ${$("activation").selectedOptions[0].text} à soma ponderada.`;
+      const normalized = type === "sigmoid" || type === "step" ? y*100
+        : type === "tanh" ? (y+1)*50 : 50 + 50*Math.tanh(y/4);
+      $("meterFill").style.width = Math.max(0, Math.min(100, normalized)) + "%";
+      const active = y > 0;
+      $("outputNode").setAttribute("fill", active ? "#17645b" : "#263b5d");
+      $("outputNode").setAttribute("stroke", active ? "#63d6c5" : "#8ba8d8");
+      ["wire1","wire2","wire3"].forEach((id, i) => {
+        const signal = v["x"+(i+1)] * v["w"+(i+1)];
+        $(id).classList.toggle("active", signal > 0);
+        $(id).style.opacity = String(.35 + Math.min(1, Math.abs(signal)/2)*.65);
+      });
+    }
+
+    ids.forEach(id => $(id).addEventListener("input", update));
+    $("activation").addEventListener("change", update);
+    $("resetBtn").addEventListener("click", () => {
+      ids.forEach(id => $(id).value = defaults[id]);
+      $("activation").value = "relu";
+      update();
+    });
+    $("randomBtn").addEventListener("click", () => {
+      ids.forEach(id => $(id).value = (Math.random()*4-2).toFixed(2));
+      update();
+    });
+    update();
+  </script>
+</body>
+</html>
